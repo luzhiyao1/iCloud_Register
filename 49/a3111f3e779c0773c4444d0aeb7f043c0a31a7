@@ -1,0 +1,31 @@
+internal/server/handlers_alias.go
+  s_eea797750266ca::t_e2b42b03671639 5,10-11,113
+  s_eea797750266ca::t_df6315fa0812cf 126-129,131,144-145
+  s_eea797750266ca::t_0c5302e504d78e 37,110
+  s_eea797750266ca::t_6bb9e658f0312f 114,135-136
+  s_eea797750266ca::t_a7b503b9055826 137-138
+internal/hme/client.go
+  s_eea797750266ca::t_e2b42b03671639 10,25-28,498-500,537-544
+  s_eea797750266ca::t_0c5302e504d78e 456,491,521-526,528-530,532-536
+internal/server/handlers_alias_test.go
+  s_eea797750266ca::t_6bb9e658f0312f 1-29
+internal/hme/client_limit_test.go
+  s_eea797750266ca::t_e2b42b03671639 1-5,8-36,100-101
+  s_eea797750266ca::t_7d8abd029dc5a6 6-7,37-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.6",
+  "base_commit_sha": "49a3111f3e779c0773c4444d0aeb7f043c0a31a7",
+  "prompts": {},
+  "sessions": {
+    "s_eea797750266ca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0005c-4624-7790-aedc-e7cb2808b8e3",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "luzhiyao <w_luzhiyao@kingsoft.com>"
+    }
+  }
+}
