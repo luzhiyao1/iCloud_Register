@@ -1,0 +1,14 @@
+Dockerfile
+  h_edae48821836fb 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.6",
+  "base_commit_sha": "4b4a6abfc5cbee718aaf1614ecdc17f688369057",
+  "prompts": {},
+  "humans": {
+    "h_edae48821836fb": {
+      "author": "luzhiyao <w_luzhiyao@kingsoft.com>"
+    }
+  }
+}
