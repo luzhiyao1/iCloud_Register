@@ -1,0 +1,19 @@
+web/src/index.css
+  s_9f5e8a55c9a6a5::t_cbc983226cc368 1-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.6",
+  "base_commit_sha": "06467ce0aeea00596206581aa4c9022fc6e6b9a5",
+  "prompts": {},
+  "sessions": {
+    "s_9f5e8a55c9a6a5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019fff53-01e4-7091-9304-fdf832c098ec",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "luzhiyao <w_luzhiyao@kingsoft.com>"
+    }
+  }
+}
