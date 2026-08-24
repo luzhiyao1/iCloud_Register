@@ -1,0 +1,44 @@
+web/src/pages/SharePage.tsx
+  s_0af19d189f8c2a::t_4658b789e252da 123,127-128
+web/src/components/MailReader.tsx
+  s_0af19d189f8c2a::t_4658b789e252da 129,133-134
+internal/mail/client_test.go
+  s_0af19d189f8c2a::t_5c82efe999bb60 1-66,68-69,71,73,76-77
+  s_0af19d189f8c2a::t_263d4b26a2feba 67,70,72,74-75
+web/src/api/client.ts
+  s_0af19d189f8c2a::t_4658b789e252da 85-86
+web/src/pages/AccountDetail.tsx
+  s_6b986f0f278f3f::t_ce3de6cf1743a2 30-31,47-52,61,108-140,222-227,229-237,250-254,372
+internal/mail/client.go
+  s_0af19d189f8c2a::t_98514a3a90201f 8-9,47,350-359,528-529,531,533,536,538-613,616-617
+  s_0af19d189f8c2a::t_7a93fcd149ff42 448,451,618
+  s_0af19d189f8c2a::t_0833f3c5ccb5e7 449-450
+  s_0af19d189f8c2a::t_5bbccd0af59887 537
+  s_0af19d189f8c2a::t_65ac897c72c6e6 530
+  s_0af19d189f8c2a::t_bd867223035116 532
+  s_0af19d189f8c2a::t_76073b924c31b0 534-535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.6",
+  "base_commit_sha": "8bc39065df57e02fd85d58268ede9391f9d9ad74",
+  "prompts": {},
+  "sessions": {
+    "s_0af19d189f8c2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a03197-26c5-7ee2-8059-abab5a90fd1c",
+        "model": "gpt-5.6-terra"
+      },
+      "human_author": "luzhiyao <w_luzhiyao@kingsoft.com>"
+    },
+    "s_6b986f0f278f3f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a03195-cd56-7140-9ead-cdc6650a0845",
+        "model": "gpt-5.6-terra"
+      },
+      "human_author": "luzhiyao <w_luzhiyao@kingsoft.com>"
+    }
+  }
+}
