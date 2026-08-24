@@ -5,6 +5,8 @@
 package mail
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"mime"
@@ -42,6 +44,7 @@ type FullMessage struct {
 	Message
 	Body        string `json:"body"`
 	ContentType string `json:"content_type"`
+	HTMLBody    string `json:"html_body,omitempty"`
 }
 
 // Client 是 iCloud 邮件 IMAP 客户端。
@@ -344,8 +347,16 @@ func (c *Client) GetFull(uid uint32, folder string) (*FullMessage, error) {
 			continue
 		}
 		if em, err := mail.ReadMessage(r); err == nil {
-			body, _ := readBody(em)
-			full.Body = body
+			// The message body is a stream. Buffer it once so the existing plain-text
+			// contract and the optional HTML display payload can be derived together.
+			rawBody, readErr := io.ReadAll(em.Body)
+			if readErr == nil {
+				plainMessage := &mail.Message{Header: em.Header, Body: bytes.NewReader(rawBody)}
+				body, _ := readBody(plainMessage)
+				full.Body = body
+				htmlBody, _ := readHTMLBody(&mail.Message{Header: em.Header, Body: bytes.NewReader(rawBody)})
+				full.HTMLBody = htmlBody
+			}
 			full.ContentType = em.Header.Get("Content-Type")
 		}
 		break
@@ -434,7 +445,10 @@ func decodeHeader(s string) string {
 	return out
 }
 
-var htmlTag = regexp.MustCompile(`<[^>]+>`)
+var (
+	htmlTag        = regexp.MustCompile(`<[^>]+>`)
+	htmlNonContent = regexp.MustCompile(`(?is)<(?:style|script)\b[^>]*>.*?</(?:style|script)\s*>`)
+)
 
 // readBody 读取邮件正文,优先 text/plain,其次从 HTML 提取纯文本。
 // 支持 multipart (含 multipart/signed/mixed/alternative) 递归取第一个文本部分。
@@ -511,8 +525,97 @@ func readTextPart(ct, encoding string, r io.Reader) (string, error) {
 	return string(raw), nil
 }
 
+// readTextPartRaw decodes transfer encoding and charset but preserves HTML tags.
+func readTextPartRaw(ct, encoding string, r io.Reader) (string, error) {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(encoding, "quoted-printable") {
+		decoded, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(string(raw))))
+		if err == nil {
+			raw = decoded
+		}
+	} else if strings.EqualFold(strings.TrimSpace(encoding), "base64") {
+		decoded, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(string(raw)), ""))
+		if err == nil {
+			raw = decoded
+		}
+	}
+	_, params, _ := mime.ParseMediaType(ct)
+	if charsetName := params["charset"]; charsetName != "" {
+		decoded, err := charset.Reader(charsetName, bytes.NewReader(raw))
+		if err == nil {
+			if converted, readErr := io.ReadAll(decoded); readErr == nil {
+				raw = converted
+			}
+		}
+	}
+	return string(raw), nil
+}
+
+func mediaTypeOnly(ct string) string {
+	mediaType, _, err := mime.ParseMediaType(ct)
+	if err != nil {
+		return strings.TrimSpace(strings.SplitN(ct, ";", 2)[0])
+	}
+	return mediaType
+}
+
+// readHTMLBody extracts the first HTML text part for the detail renderer.
+// Multipart alternatives are searched recursively without changing the
+// existing plain-text body selection used by API consumers and OTP parsing.
+func readHTMLBody(msg *mail.Message) (string, error) {
+	if strings.HasPrefix(mediaTypeOnly(msg.Header.Get("Content-Type")), "multipart/") {
+		mr := multipart.NewReader(msg.Body, multipartBoundary(msg.Header.Get("Content-Type")))
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			if html, ok, err := readHTMLPartBody(part); err != nil {
+				return "", err
+			} else if ok {
+				return html, nil
+			}
+		}
+		return "", nil
+	}
+	if strings.HasPrefix(mediaTypeOnly(msg.Header.Get("Content-Type")), "text/html") {
+		return readTextPartRaw(msg.Header.Get("Content-Type"), msg.Header.Get("Content-Transfer-Encoding"), msg.Body)
+	}
+	return "", nil
+}
+
+func readHTMLPartBody(part *multipart.Part) (string, bool, error) {
+	ct := part.Header.Get("Content-Type")
+	if strings.HasPrefix(mediaTypeOnly(ct), "multipart/") {
+		mr := multipart.NewReader(part, multipartBoundary(ct))
+		for {
+			sub, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			if html, ok, err := readHTMLPartBody(sub); err != nil {
+				return "", false, err
+			} else if ok {
+				return html, true, nil
+			}
+		}
+		return "", false, nil
+	}
+	if strings.HasPrefix(mediaTypeOnly(ct), "text/html") {
+		html, err := readTextPartRaw(ct, part.Header.Get("Content-Transfer-Encoding"), part)
+		return html, err == nil && strings.TrimSpace(html) != "", err
+	}
+	return "", false, nil
+}
+
 // stripHTML 粗略剥离 HTML 标签,保留可读文本。
 func stripHTML(html string) string {
+	// Style/script contents are not message text and otherwise leak CSS or JS
+	// source into previews (for example a newsletter's entire stylesheet).
+	html = htmlNonContent.ReplaceAllString(html, "")
 	// 换行标签转换行
 	html = strings.ReplaceAll(html, "<br>", "\n")
 	html = strings.ReplaceAll(html, "<br/>", "\n")

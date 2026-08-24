@@ -126,11 +126,12 @@ export default function MailReader({ accountId, alias }: Props) {
                 <br />
                 时间: {dayjs(detail.date).format('YYYY-MM-DD HH:mm:ss')}
               </Typography.Paragraph>
-              {detail.content_type?.includes('html') ? (
+              {detail.html_body?.trim() ? (
                 <iframe
                   title="mail-body"
                   sandbox=""
-                  srcDoc={detail.body}
+                  srcDoc={detail.html_body}
+                  referrerPolicy="no-referrer"
                   style={{ width: '100%', height: '60vh', border: '1px solid #eee', borderRadius: 10 }}
                 />
               ) : (

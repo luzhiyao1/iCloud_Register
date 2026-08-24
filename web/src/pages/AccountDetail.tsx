@@ -27,6 +27,8 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
   const [newLabel, setNewLabel] = useState('')
   const [creating, setCreating] = useState(false)
   const [aliasQuery, setAliasQuery] = useState('')
+  const [selectedAliasKeys, setSelectedAliasKeys] = useState<string[]>([])
+  const [batchDeleting, setBatchDeleting] = useState(false)
   const [pwdForm] = Form.useForm()
 
   const loadAccount = async () => {
@@ -42,7 +44,12 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
     setLoading(true)
     try {
       const res = await api.listAliases(id)
-      setAliases(res.aliases || [])
+      const nextAliases = res.aliases || []
+      setAliases(nextAliases)
+      setSelectedAliasKeys((keys) => {
+        const availableKeys = new Set(nextAliases.map((alias) => alias.anonymousId))
+        return keys.filter((key) => availableKeys.has(key))
+      })
     } catch (e) {
       message.error((e as Error).message)
     } finally {
@@ -51,6 +58,7 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
   }
 
   useEffect(() => {
+    setSelectedAliasKeys([])
     loadAccount()
     loadAliases()
   }, [id])
@@ -95,6 +103,39 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
   const viewMail = (alias: string) => {
     setMailAlias(alias)
     setTab('inbox')
+  }
+
+  const selectedAliasKeySet = new Set(selectedAliasKeys)
+  const selectedAliases = aliases.filter((alias) => selectedAliasKeySet.has(alias.anonymousId))
+
+  const deleteSelectedAliases = async () => {
+    if (selectedAliases.length === 0 || batchDeleting) return
+
+    setBatchDeleting(true)
+    const failedKeys: string[] = []
+    let deletedCount = 0
+
+    try {
+      // Keep HME mutations sequentially ordered so refreshed cookies cannot overwrite each other.
+      for (const alias of selectedAliases) {
+        try {
+          await api.deleteAlias(id, alias.anonymousId)
+          deletedCount += 1
+        } catch {
+          failedKeys.push(alias.anonymousId)
+        }
+      }
+
+      setSelectedAliasKeys(failedKeys)
+      await loadAliases()
+      if (failedKeys.length > 0) {
+        message.warning(`${deletedCount} 个别名已删除, ${failedKeys.length} 个失败`)
+      } else {
+        message.success(`已删除 ${deletedCount} 个别名`)
+      }
+    } finally {
+      setBatchDeleting(false)
+    }
   }
 
   // 按邮箱地址/标签过滤别名 (本地即时过滤)
@@ -178,9 +219,22 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
                       {creating ? '创建中...' : '新建别名'}
                     </Button>
                     <Button onClick={() => setBatchOpen(true)}>批量创建</Button>
-                    <Button icon={<CopyOutlined />} onClick={() => setBatchCopyOpen(true)}>
-                      批量复制 TXT
+                    <Button
+                      icon={<CopyOutlined />}
+                      disabled={selectedAliases.length === 0 || batchDeleting}
+                      onClick={() => setBatchCopyOpen(true)}
+                    >
+                      批量复制 TXT{selectedAliases.length > 0 ? ` (${selectedAliases.length})` : ''}
                     </Button>
+                    <Popconfirm
+                      title={`确认删除选中的 ${selectedAliases.length} 个别名? 不可恢复`}
+                      onConfirm={deleteSelectedAliases}
+                      okButtonProps={{ danger: true, loading: batchDeleting }}
+                    >
+                      <Button danger loading={batchDeleting} disabled={selectedAliases.length === 0}>
+                        批量删除{selectedAliases.length > 0 ? ` (${selectedAliases.length})` : ''}
+                      </Button>
+                    </Popconfirm>
                     <Button icon={<LinkOutlined />} onClick={() => setShareOpen(true)}>
                       分享链接
                     </Button>
@@ -193,6 +247,11 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
                   loading={loading}
                   dataSource={filteredAliases}
                   pagination={{ pageSize: 20 }}
+                  rowSelection={{
+                    selectedRowKeys: selectedAliasKeys,
+                    onChange: (keys) => setSelectedAliasKeys(keys as string[]),
+                    preserveSelectedRowKeys: true,
+                  }}
                   columns={[
                     {
                       title: '邮箱地址',
@@ -310,7 +369,7 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
       />
       <BatchCopyTextModal
         accountId={id}
-        aliases={aliases}
+        aliases={selectedAliases}
         open={batchCopyOpen}
         onClose={() => setBatchCopyOpen(false)}
       />

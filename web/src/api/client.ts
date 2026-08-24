@@ -82,6 +82,8 @@ export interface InboxData {
 export interface FullMailMessage extends MailMessage {
   body: string
   content_type: string
+  /** Decoded HTML part for the isolated detail renderer, when the mail has one. */
+  html_body?: string
 }
 
 export interface LoginStartResult {
