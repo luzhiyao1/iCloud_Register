@@ -10,6 +10,7 @@ import BatchCopyTextModal from '../components/BatchCopyTextModal'
 import MailReader from '../components/MailReader'
 import ShareModal from '../components/ShareModal'
 import { copyText } from '../utils/clipboard'
+import { compareAliasCreatedAt, formatAliasCreatedAt } from '../utils/aliasDate'
 
 // AccountDetailPage 账号详情: 别名管理 + 收件箱 + 账号设置。
 export default function AccountDetailPage({ onLogout }: { onLogout: () => void }) {
@@ -274,7 +275,13 @@ export default function AccountDetailPage({ onLogout }: { onLogout: () => void }
                         </Space>
                       ),
                     },
-                    { title: '标签', dataIndex: 'label' },
+                    {
+                      title: '创建时间',
+                      dataIndex: 'createdAt',
+                      sorter: (a: Alias, b: Alias) => compareAliasCreatedAt(a.createdAt, b.createdAt),
+                      sortDirections: ['descend', 'ascend', 'descend'],
+                      render: (value: string | undefined) => formatAliasCreatedAt(value),
+                    },
                     {
                       title: '状态',
                       dataIndex: 'active',
