@@ -282,9 +282,10 @@ func (c *Client) fetchByUIDs(uids []uint32, limit int) ([]Message, error) {
 		seqset.AddNum(uid)
 	}
 
-	// 列表只需要预览;完整正文在用户打开邮件时由 GetFull 单独读取。
-	section := previewSection()
-	items := []imap.FetchItem{imap.FetchUid, imap.FetchEnvelope, imap.FetchInternalDate, section.FetchItem()}
+	// 服务端 TO 搜索已经完成别名过滤,列表只需要邮件元数据。
+	// 不在这里请求 BODY,避免 iCloud IMAP 对部分 BODY.PEEK 的兼容性问题;
+	// 完整正文在用户打开邮件时由 GetFull 单独读取。
+	items := aliasSummaryFetchItems()
 	messages := make(chan *imap.Message, len(uids))
 	done := make(chan error, 1)
 	go func() {
@@ -293,12 +294,16 @@ func (c *Client) fetchByUIDs(uids []uint32, limit int) ([]Message, error) {
 
 	var out []Message
 	for msg := range messages {
-		out = append(out, toMessageWithBody(msg))
+		out = append(out, toMessage(msg))
 	}
 	if err := <-done; err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+func aliasSummaryFetchItems() []imap.FetchItem {
+	return []imap.FetchItem{imap.FetchUid, imap.FetchEnvelope, imap.FetchInternalDate}
 }
 
 func previewSection() *imap.BodySectionName {

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/emersion/go-imap"
 )
 
 func parseTestMessage(t *testing.T, raw string) *mail.Message {
@@ -92,6 +94,18 @@ func TestPreviewSectionUsesPeekAndPartialBody(t *testing.T) {
 	}
 	if len(section.Partial) != 2 || section.Partial[0] != 0 || section.Partial[1] != mailPreviewBytes {
 		t.Fatalf("previewSection() partial = %v, want [0 %d]", section.Partial, mailPreviewBytes)
+	}
+}
+
+func TestAliasSummaryFetchItemsOnlyRequestMetadata(t *testing.T) {
+	items := aliasSummaryFetchItems()
+	if len(items) != 3 {
+		t.Fatalf("aliasSummaryFetchItems() returned %d items, want 3", len(items))
+	}
+	for _, item := range items {
+		if item == imap.FetchBody || strings.HasPrefix(string(item), "BODY") || item == imap.FetchRFC822 {
+			t.Fatalf("alias summary unexpectedly requests body item %q", item)
+		}
 	}
 }
 
