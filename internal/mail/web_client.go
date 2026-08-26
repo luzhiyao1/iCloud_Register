@@ -329,8 +329,15 @@ func (c *WebClient) ListInbox(limit int) ([]Message, error) {
 
 // ListFolder 列出指定文件夹的邮件 (INBOX/Junk/Sent Messages/Trash 等)。
 func (c *WebClient) ListFolder(folder string, limit int) ([]Message, error) {
-	payload := fmt.Sprintf(`{"responseType":"THREAD_DIGEST","includeFolderStatus":true,"maxResults":%d,"sessionHeaders":{"folder":%q,"modseq":null,"threadmodseq":null,"condstore":1,"qresync":1,"threadmode":1}}`, limit, folder)
+	payload := listFolderPayload(folder, limit)
 	return c.search(payload)
+}
+
+func listFolderPayload(folder string, limit int) string {
+	if limit <= 0 {
+		limit = 10
+	}
+	return fmt.Sprintf(`{"responseType":"THREAD_DIGEST","includeFolderStatus":true,"maxResults":%d,"sessionHeaders":{"folder":%q,"modseq":null,"threadmodseq":null,"condstore":1,"qresync":1,"threadmode":1}}`, limit, folder)
 }
 
 // SearchMails 搜索邮件。query 为空时等价于 ListInbox。
@@ -421,6 +428,9 @@ func (c *WebClient) threadGetWithFolder(threadID, folder string) ([]messageMetad
 // 对摘要逐条调 thread/get 补全元数据 (并发 6),按真实 To/Cc 过滤——
 // 摘要 (THREAD_DIGEST) 不含收件人,纯本地过滤必然漏检。
 func (c *WebClient) FindByAlias(alias string, limit int) ([]Message, error) {
+	if limit <= 0 {
+		limit = 10
+	}
 	lower := strings.ToLower(alias)
 	seen := make(map[string]bool)
 	type indexedMessage struct {
@@ -439,10 +449,9 @@ func (c *WebClient) FindByAlias(alias string, limit int) ([]Message, error) {
 		mu.Unlock()
 	}
 
-	batchSize := limit * 2
-	if batchSize < 50 {
-		batchSize = 50
-	}
+	// 只检查每个文件夹的最新窗口,避免为了找历史邮件把摘要窗口放大到 50+
+	// 并逐封调用 thread/get。用户需要历史邮件时可通过更大的 limit 主动请求。
+	batchSize := limit
 
 	// 扫描的文件夹: 收件箱 + 垃圾邮件
 	folders := []string{"INBOX", "Junk"}

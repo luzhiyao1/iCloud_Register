@@ -1,6 +1,6 @@
 // handlers_inbox.go - 邮件读取接口。
 //
-//   GET /api/inbox?account_id=acc_xxx[&alias=xxx@icloud.com][&limit=20][&days=7]
+//   GET /api/inbox?account_id=acc_xxx[&alias=xxx@icloud.com][&limit=10][&days=1]
 //   GET /api/inbox/message?account_id=acc_xxx&uid=1042   (仅 IMAP 路径支持正文)
 //
 // 认证优先级: IMAP (App Password) 优先 > Web API (Cookie) 回退。
@@ -67,8 +67,8 @@ func (s *Server) listInbox(c *gin.Context) {
 		return
 	}
 	alias := strings.TrimSpace(c.Query("alias"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	days, _ := strconv.Atoi(c.DefaultQuery("days", "7"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	days, _ := strconv.Atoi(c.DefaultQuery("days", "1"))
 
 	method, messages, err := s.readInbox(accountID, alias, limit, days)
 	if err != nil {

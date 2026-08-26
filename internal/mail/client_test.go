@@ -5,6 +5,7 @@ import (
 	"net/mail"
 	"strings"
 	"testing"
+	"time"
 )
 
 func parseTestMessage(t *testing.T, raw string) *mail.Message {
@@ -73,5 +74,33 @@ func TestReadTextPartRawDecodesBase64ForHTMLDisplay(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("readTextPartRaw() = %q, want decoded HTML", got)
+	}
+}
+
+func TestLatestUIDsReturnsNewestSortedWindow(t *testing.T) {
+	got := latestUIDs([]uint32{9, 2, 12, 5}, 2)
+	want := []uint32{9, 12}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("latestUIDs() = %v, want %v", got, want)
+	}
+}
+
+func TestPreviewSectionUsesPeekAndPartialBody(t *testing.T) {
+	section := previewSection()
+	if !section.Peek {
+		t.Fatal("previewSection() must not mark messages as read")
+	}
+	if len(section.Partial) != 2 || section.Partial[0] != 0 || section.Partial[1] != mailPreviewBytes {
+		t.Fatalf("previewSection() partial = %v, want [0 %d]", section.Partial, mailPreviewBytes)
+	}
+}
+
+func TestIsWithinDaysParsesRFC3339MessageDate(t *testing.T) {
+	now := time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
+	if !isWithinDays("2026-08-26T11:59:00Z", 1, now) {
+		t.Fatal("a message from today should be included")
+	}
+	if isWithinDays("2026-08-24T11:59:00Z", 1, now) {
+		t.Fatal("a message older than one day should be excluded")
 	}
 }

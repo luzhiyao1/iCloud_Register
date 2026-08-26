@@ -26,6 +26,9 @@ import (
 const (
 	IMAPServer = "imap.mail.me.com"
 	IMAPPort   = 993
+	// mailPreviewBytes is enough for the list preview and OTP extraction. The
+	// full message is fetched lazily by GetFull when the user opens it.
+	mailPreviewBytes = 4096
 )
 
 // Message 是一封邮件的摘要信息。
@@ -163,7 +166,7 @@ func (c *Client) ListFolder(folder string, limit int, days int) ([]Message, erro
 
 	// 轻量拉取: 只取 envelope + 正文前 4KB (预览用),
 	// 避免为列表视图下载每封邮件的完整正文 (主要耗时来源)
-	section := &imap.BodySectionName{Peek: true, Partial: []int{0, 4096}}
+	section := previewSection()
 	items := []imap.FetchItem{
 		imap.FetchUid,
 		imap.FetchEnvelope,
@@ -182,12 +185,8 @@ func (c *Client) ListFolder(folder string, limit int, days int) ([]Message, erro
 		m := toMessageWithBody(msg)
 		m.Folder = folder
 		// days 过滤
-		if days > 0 {
-			if t, err := time.Parse(time.RFC1123Z, m.Date); err == nil {
-				if time.Since(t) > time.Duration(days)*24*time.Hour {
-					continue
-				}
-			}
+		if !isWithinDays(m.Date, days, time.Now()) {
+			continue
 		}
 		out = append(out, m)
 	}
@@ -276,18 +275,15 @@ func (c *Client) fetchByUIDs(uids []uint32, limit int) ([]Message, error) {
 	if len(uids) == 0 {
 		return []Message{}, nil
 	}
-	// 取最近 limit 条(UID 倒序)
-	if len(uids) > limit {
-		uids = uids[len(uids)-limit:]
-	}
+	// IMAP SEARCH 通常返回升序 UID,但排序后再截断才能保证只取最新邮件。
+	uids = latestUIDs(uids, limit)
 	seqset := new(imap.SeqSet)
 	for _, uid := range uids {
 		seqset.AddNum(uid)
 	}
 
-	// 拉取完整正文,以便填充 Preview(OTP 验证码在正文中)。
-	// fetchByUIDs 的结果集很小 (服务端搜索命中),全文拉取开销可接受。
-	section := &imap.BodySectionName{}
+	// 列表只需要预览;完整正文在用户打开邮件时由 GetFull 单独读取。
+	section := previewSection()
 	items := []imap.FetchItem{imap.FetchUid, imap.FetchEnvelope, imap.FetchInternalDate, section.FetchItem()}
 	messages := make(chan *imap.Message, len(uids))
 	done := make(chan error, 1)
@@ -303,6 +299,36 @@ func (c *Client) fetchByUIDs(uids []uint32, limit int) ([]Message, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func previewSection() *imap.BodySectionName {
+	return &imap.BodySectionName{Peek: true, Partial: []int{0, mailPreviewBytes}}
+}
+
+func isWithinDays(date string, days int, now time.Time) bool {
+	if days <= 0 {
+		return true
+	}
+	t, err := time.Parse(time.RFC3339, date)
+	if err != nil {
+		// Keep the previous fail-open behavior for malformed provider dates.
+		return true
+	}
+	return !t.Before(now.Add(-time.Duration(days) * 24 * time.Hour))
+}
+
+// latestUIDs 返回按 UID 升序排列的最新 limit 个 UID。
+// 复制输入避免改变 IMAP 搜索结果的顺序,也让结果独立于服务端排序实现。
+func latestUIDs(uids []uint32, limit int) []uint32 {
+	if limit <= 0 || len(uids) == 0 {
+		return []uint32{}
+	}
+	selected := append([]uint32(nil), uids...)
+	sort.Slice(selected, func(i, j int) bool { return selected[i] < selected[j] })
+	if len(selected) > limit {
+		selected = selected[len(selected)-limit:]
+	}
+	return selected
 }
 
 // GetFull 获取单封邮件的完整内容(含正文)。folder 为邮件所在文件夹

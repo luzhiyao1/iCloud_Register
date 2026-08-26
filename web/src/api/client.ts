@@ -207,7 +207,7 @@ export const api = {
     ),
 
   // 邮件
-  inbox: (accountId: string, alias: string, limit = 20, days = 7) =>
+  inbox: (accountId: string, alias: string, limit = 10, days = 1) =>
     request<InboxData>(
       'GET',
       `/api/inbox?account_id=${accountId}&alias=${encodeURIComponent(alias)}&limit=${limit}&days=${days}`,

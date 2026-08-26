@@ -15,7 +15,7 @@ interface Props {
 export default function MailReader({ accountId, alias }: Props) {
   const [data, setData] = useState<InboxData | null>(null)
   const [loading, setLoading] = useState(false)
-  const [days, setDays] = useState(7)
+  const [days, setDays] = useState(1)
   const [detail, setDetail] = useState<FullMailMessage | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -24,7 +24,7 @@ export default function MailReader({ accountId, alias }: Props) {
   const load = async (d = days) => {
     setLoading(true)
     try {
-      setData(await api.inbox(accountId, alias, 30, d))
+      setData(await api.inbox(accountId, alias, 10, d))
     } catch (e) {
       message.error((e as Error).message)
     } finally {
@@ -78,7 +78,7 @@ export default function MailReader({ accountId, alias }: Props) {
           max={30}
           value={days}
           onChange={(v) => {
-            const d = v || 7
+            const d = v || 1
             setDays(d)
             load(d)
           }}
