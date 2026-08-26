@@ -1,0 +1,24 @@
+internal/mail/client_test.go
+  s_c11fd30c13033b::t_8cb7372fab35c5 9-10,100-109
+  s_c11fd30c13033b::t_5f0564c62c77e7 110-111
+internal/mail/client.go
+  s_c11fd30c13033b::t_8cb7372fab35c5 285-288,305-306
+  s_c11fd30c13033b::t_c20b53864a1c7b 297
+  s_c11fd30c13033b::t_80436658bc90df 307-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.6",
+  "base_commit_sha": "4f929dfe6c7504d7933d0671e43e17a095b94a65",
+  "prompts": {},
+  "sessions": {
+    "s_c11fd30c13033b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a03e65-438f-7273-8a44-9b9d9eba35d8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "luzhiyao <w_luzhiyao@kingsoft.com>"
+    }
+  }
+}
