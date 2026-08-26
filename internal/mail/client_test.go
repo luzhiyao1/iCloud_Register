@@ -87,16 +87,6 @@ func TestLatestUIDsReturnsNewestSortedWindow(t *testing.T) {
 	}
 }
 
-func TestPreviewSectionUsesPeekAndPartialBody(t *testing.T) {
-	section := previewSection()
-	if !section.Peek {
-		t.Fatal("previewSection() must not mark messages as read")
-	}
-	if len(section.Partial) != 2 || section.Partial[0] != 0 || section.Partial[1] != mailPreviewBytes {
-		t.Fatalf("previewSection() partial = %v, want [0 %d]", section.Partial, mailPreviewBytes)
-	}
-}
-
 func TestAliasSummaryFetchItemsOnlyRequestMetadata(t *testing.T) {
 	items := aliasSummaryFetchItems()
 	if len(items) != 3 {
@@ -106,6 +96,23 @@ func TestAliasSummaryFetchItemsOnlyRequestMetadata(t *testing.T) {
 		if item == imap.FetchBody || strings.HasPrefix(string(item), "BODY") || item == imap.FetchRFC822 {
 			t.Fatalf("alias summary unexpectedly requests body item %q", item)
 		}
+	}
+}
+
+func TestLatestMessageIndexUsesMessageDate(t *testing.T) {
+	messages := []Message{
+		{ID: "9", Date: "2026-08-26T10:00:00Z"},
+		{ID: "2", Date: "2026-08-26T11:00:00Z"},
+	}
+	if got := latestMessageIndex(messages); got != 1 {
+		t.Fatalf("latestMessageIndex() = %d, want 1", got)
+	}
+}
+
+func TestPreviewFromFullMessagePrefersPlainBody(t *testing.T) {
+	full := &FullMessage{Body: "  code 654321  ", HTMLBody: "<p>different</p>"}
+	if got := previewFromFullMessage(full); got != "code 654321" {
+		t.Fatalf("previewFromFullMessage() = %q, want plain body", got)
 	}
 }
 

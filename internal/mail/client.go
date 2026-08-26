@@ -15,6 +15,7 @@ import (
 	"net/mail"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,9 +27,6 @@ import (
 const (
 	IMAPServer = "imap.mail.me.com"
 	IMAPPort   = 993
-	// mailPreviewBytes is enough for the list preview and OTP extraction. The
-	// full message is fetched lazily by GetFull when the user opens it.
-	mailPreviewBytes = 4096
 )
 
 // Message 是一封邮件的摘要信息。
@@ -134,7 +132,14 @@ func (c *Client) InboxCount() (int, error) {
 var MailFolders = []string{"INBOX", "Junk"}
 
 func (c *Client) ListInbox(limit int, days int) ([]Message, error) {
-	return c.ListFolder("INBOX", limit, days)
+	messages, err := c.ListFolder("INBOX", limit, days)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.hydrateLatestPreview(messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 // ListFolder 列出指定文件夹的邮件。
@@ -164,15 +169,9 @@ func (c *Client) ListFolder(folder string, limit int, days int) ([]Message, erro
 	seqset := new(imap.SeqSet)
 	seqset.AddRange(from, mbox.Messages)
 
-	// 轻量拉取: 只取 envelope + 正文前 4KB (预览用),
-	// 避免为列表视图下载每封邮件的完整正文 (主要耗时来源)
-	section := previewSection()
-	items := []imap.FetchItem{
-		imap.FetchUid,
-		imap.FetchEnvelope,
-		imap.FetchInternalDate,
-		section.FetchItem(),
-	}
+	// 列表阶段只取元数据。iCloud 对 BODY.PEEK 的部分 FETCH 兼容性不稳定,
+	// 而列表并不需要下载每封邮件正文。
+	items := aliasSummaryFetchItems()
 
 	messages := make(chan *imap.Message, limit)
 	done := make(chan error, 1)
@@ -182,7 +181,7 @@ func (c *Client) ListFolder(folder string, limit int, days int) ([]Message, erro
 
 	var out []Message
 	for msg := range messages {
-		m := toMessageWithBody(msg)
+		m := toMessage(msg)
 		m.Folder = folder
 		// days 过滤
 		if !isWithinDays(m.Date, days, time.Now()) {
@@ -225,6 +224,9 @@ func (c *Client) FindByRecipient(recipient string, limit int, days int) ([]Messa
 	}
 	if len(out) == 0 && lastErr != nil {
 		return nil, lastErr
+	}
+	if err := c.hydrateLatestPreview(out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -283,8 +285,7 @@ func (c *Client) fetchByUIDs(uids []uint32, limit int) ([]Message, error) {
 	}
 
 	// 服务端 TO 搜索已经完成别名过滤,列表只需要邮件元数据。
-	// 不在这里请求 BODY,避免 iCloud IMAP 对部分 BODY.PEEK 的兼容性问题;
-	// 完整正文在用户打开邮件时由 GetFull 单独读取。
+	// 最新邮件在 FindByRecipient 合并排序后再单独读取正文。
 	items := aliasSummaryFetchItems()
 	messages := make(chan *imap.Message, len(uids))
 	done := make(chan error, 1)
@@ -306,10 +307,6 @@ func aliasSummaryFetchItems() []imap.FetchItem {
 	return []imap.FetchItem{imap.FetchUid, imap.FetchEnvelope, imap.FetchInternalDate}
 }
 
-func previewSection() *imap.BodySectionName {
-	return &imap.BodySectionName{Peek: true, Partial: []int{0, mailPreviewBytes}}
-}
-
 func isWithinDays(date string, days int, now time.Time) bool {
 	if days <= 0 {
 		return true
@@ -320,6 +317,64 @@ func isWithinDays(date string, days int, now time.Time) bool {
 		return true
 	}
 	return !t.Before(now.Add(-time.Duration(days) * 24 * time.Hour))
+}
+
+// hydrateLatestPreview 只读取结果中最新邮件的完整正文。
+// 通用取码 API 依赖 preview,但一次刷新不应为旧邮件下载正文。
+func (c *Client) hydrateLatestPreview(messages []Message) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	index := latestMessageIndex(messages)
+	uid, err := strconv.ParseUint(messages[index].ID, 10, 32)
+	if err != nil {
+		return fmt.Errorf("邮件 UID 无效: %q", messages[index].ID)
+	}
+	full, err := c.GetFull(uint32(uid), messages[index].Folder)
+	if err != nil {
+		return err
+	}
+	messages[index].Preview = previewFromFullMessage(full)
+	return nil
+}
+
+func latestMessageIndex(messages []Message) int {
+	latest := 0
+	for i := 1; i < len(messages); i++ {
+		if messageDateAfter(messages[i].Date, messages[latest].Date) {
+			latest = i
+			continue
+		}
+		if messages[i].Date == messages[latest].Date && numericIDAfter(messages[i].ID, messages[latest].ID) {
+			latest = i
+		}
+	}
+	return latest
+}
+
+func messageDateAfter(left, right string) bool {
+	leftTime, leftErr := time.Parse(time.RFC3339, left)
+	rightTime, rightErr := time.Parse(time.RFC3339, right)
+	if leftErr == nil && rightErr == nil {
+		return leftTime.After(rightTime)
+	}
+	return left > right
+}
+
+func numericIDAfter(left, right string) bool {
+	leftID, leftErr := strconv.ParseUint(left, 10, 32)
+	rightID, rightErr := strconv.ParseUint(right, 10, 32)
+	return leftErr == nil && rightErr == nil && leftID > rightID
+}
+
+func previewFromFullMessage(full *FullMessage) string {
+	if full == nil {
+		return ""
+	}
+	if preview := strings.TrimSpace(full.Body); preview != "" {
+		return preview
+	}
+	return strings.TrimSpace(stripHTML(full.HTMLBody))
 }
 
 // latestUIDs 返回按 UID 升序排列的最新 limit 个 UID。
@@ -425,42 +480,6 @@ func toMessage(msg *imap.Message) Message {
 		m.To = decodeHeader(m.To)
 	}
 	return m
-}
-
-// toMessageWithBody 在 toMessage 基础上解析正文填充 Preview(供 OTP 提取)。
-// 兼容部分拉取 (BODY.PEEK[TEXT]<0,4096>): 遍历 msg.Body 取第一个可读节。
-func toMessageWithBody(msg *imap.Message) Message {
-	m := toMessage(msg)
-	for section, r := range msg.Body {
-		if r == nil {
-			continue
-		}
-		if em, err := mail.ReadMessage(r); err == nil {
-			if body, err := readBody(em); err == nil {
-				m.Preview = strings.TrimSpace(body)
-			}
-		} else {
-			// 部分拉取的内容可能不是完整 MIME 消息,退回粗暴去标签
-			m.Preview = previewFromRaw(r)
-		}
-		_ = section
-		break
-	}
-	return m
-}
-
-// previewFromRaw 从原始 (可能截断的) 正文提取简短预览。
-func previewFromRaw(r io.Reader) string {
-	raw, err := io.ReadAll(io.LimitReader(r, 4096))
-	if err != nil {
-		return ""
-	}
-	text := stripHTML(string(raw))
-	text = strings.Join(strings.Fields(text), " ")
-	if len(text) > 200 {
-		text = text[:200]
-	}
-	return text
 }
 
 // decodeHeader 解码 RFC 2047 编码的邮件头(如 =?UTF-8?B?xxx?=)。
